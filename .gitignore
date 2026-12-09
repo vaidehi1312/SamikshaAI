@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+backend/samiksha.db
+node_modules/
+.env
+.venv/
