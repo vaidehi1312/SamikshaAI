@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Samiksha AI
 
 **AI agent testing, observability & debugging platform.**
