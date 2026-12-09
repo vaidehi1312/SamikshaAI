@@ -16,6 +16,8 @@ export default function Lab({ meta }) {
   const [pace, setPace] = useState('fast')
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
+  const [running, setRunning] = useState([])
+  useEffect(() => { api.get('/jobs').then((js) => setRunning(js.filter((j) => j.status === 'running'))).catch(() => {}) }, [])
 
   useEffect(() => { if (jobArg) go(`board/${jobArg}`) }, [jobArg])
   useEffect(() => {
@@ -42,6 +44,13 @@ export default function Lab({ meta }) {
   return (
     <div>
       <PageHeader title="Run tests" subtitle="Choose agents and scenarios, then watch the results come in." />
+      {running.map((j) => (
+        <div key={j.id} className="callout row" style={{ marginBottom: 20 }}>
+          <span className="pulse" style={{ width: 8, height: 8 }} />
+          <span style={{ flex: 1 }}><b>{j.label}</b> is still running ({j.done}/{j.total}). It keeps going in the background while you use other pages.</span>
+          <button className="sm" onClick={() => go(`board/${j.id}`)}>Watch it →</button>
+        </div>
+      ))}
 
       <div className="grid g-main-side" style={{ alignItems: 'start' }}>
         <div className="card">

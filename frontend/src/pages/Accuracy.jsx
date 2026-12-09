@@ -5,11 +5,24 @@ import { go } from '../App.jsx'
 
 export default function Accuracy() {
   const [d, setD] = useState(null)
-  useEffect(() => { api.get('/accuracy').then(setD) }, [])
+  const [jobs, setJobs] = useState([])
+  const [jobId, setJobId] = useState('')
+  useEffect(() => { api.get('/jobs').then((js) => setJobs(js.filter((j) => j.status === 'done' && j.provider === 'mock' && !j.experiment_of))) }, [])
+  useEffect(() => { api.get(`/accuracy${jobId ? `?job_id=${jobId}` : ''}`).then((x) => { setD(x); if (!jobId && x.job_id) setJobId(x.job_id) }) }, [jobId])
   if (!d) return <div className="muted">Loading…</div>
+  const header = <PageHeader title="Diagnosis accuracy"
+    subtitle="Mock agents make planted mistakes that the diagnosis engine can't see. This page checks whether Samiksha named the right mistake."
+    actions={jobs.length > 0 && <select value={jobId} onChange={(e) => setJobId(e.target.value)}>{jobs.map((j) => <option key={j.id} value={j.id}>{j.label} · {j.total} runs</option>)}</select>} />
+  if (!d.job_id || !d.seeded_failures) return (
+    <div>{header}
+      <div className="card"><div className="empty"><h2>No mock suite to score yet</h2>
+        <p>Only mock runs have planted mistakes to check against (live LLM runs don't). Run a suite with the model set to <b>Mock</b>, then come back.</p>
+        <button className="primary" onClick={() => go('lab')}>Run tests</button></div></div>
+    </div>
+  )
   return (
     <div>
-      <PageHeader title="Diagnosis accuracy" subtitle="In mock mode, flaws are planted on purpose and hidden from the diagnosis engine. This page scores whether it named the right first failure." />
+      {header}
       <Stats items={[
         { label: 'Planted flaws', value: d.seeded_failures },
         { label: 'Correctly diagnosed', value: d.caught, small: pct(d.accuracy) },

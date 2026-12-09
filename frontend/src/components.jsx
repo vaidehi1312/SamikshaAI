@@ -126,7 +126,12 @@ export function PassKChart({ series }) {
           return null
         })()}
         {series.map((s, i) => {
-          const pts = ks.filter((k) => s.points[k] != null).map((k) => [x(k), y(s.points[k])])
+          // Series with the same value at a k would hide each other: fan them out by 4 px so every line shows.
+          const nudge = (k) => {
+            const same = series.map((o, j) => [j, o.points[k]]).filter(([, v]) => v != null && Math.abs(v - s.points[k]) < 0.005).map(([j]) => j)
+            return same.length > 1 ? (same.indexOf(i) - (same.length - 1) / 2) * 4 : 0
+          }
+          const pts = ks.filter((k) => s.points[k] != null).map((k) => [x(k), y(s.points[k]) + nudge(k)])
           const last = pts[pts.length - 1]
           return (
             <g key={s.name}>

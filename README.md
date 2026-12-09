@@ -146,6 +146,3 @@ examples/external_agent/  runnable example of an agent in its own service
 
 ## Deferred (next steps)
 Framework-specific callback packages (LangGraph / CrewAI), CI integration, automatic test generation from observed failures, and an LLM-driven adversarial customer generator.
-=======
-# SamikshaAI
->>>>>>> origin/main

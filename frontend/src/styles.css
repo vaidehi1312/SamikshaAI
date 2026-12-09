@@ -344,3 +344,8 @@ tr.flash td { animation: rowflash 1.8s ease-out; }
 .step-num { width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
 .grid > * { min-width: 0; }
 .card > h2 { margin-bottom: 10px; }
+
+.suite-pill { display: block; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--text-primary); font-size: 12.5px; }
+.suite-pill:hover { text-decoration: none; filter: brightness(1.08); }
+.suite-pill.done { background: color-mix(in srgb, var(--good) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--good) 30%, var(--border)); }
+.accent-ink { color: var(--accent-ink); margin-top: 2px; }

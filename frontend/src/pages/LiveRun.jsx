@@ -14,7 +14,7 @@ export default function LiveRun({ runArg, meta }) {
   const [agents, setAgents] = useState([])
   const [scen, setScen] = useState([])
   const [form, setForm] = useState({ agent_id: 'baseline-react', scenario_id: 'refund-damaged', pace: 'demo', provider: 'auto' })
-  const [runId, setRunId] = useState(runArg || null)
+  const [runId, setRunId] = useState(runArg || sessionStorage.getItem('lastLive') || null)
   const [start, setStart] = useState(null)
   const [events, setEvents] = useState([])
   const [st, setSt] = useState(null)
@@ -64,7 +64,13 @@ export default function LiveRun({ runArg, meta }) {
       } else if (m.kind === 'error') {
         setError(m.error); setSt(null)
       } else if (m.kind === 'missing') {
-        setError('This run is not streaming (the server may have restarted). Open its saved timeline instead.')
+        // Finished long ago or the server restarted: show the saved run instead of a blank page.
+        api.get(`/runs/${runId}`).then((r) => {
+          setStart({ agent_id: r.agent_id, scenario_name: r.scenario_name, provider: r.provider, initial_state: r.initial_state })
+          setOrders(r.final_state.orders); setRefunds(Object.keys(r.final_state.refunds || {}).length)
+          setEvents(r.events.filter((e) => !['run', 'agent_span'].includes(e.type)))
+          setDone(r)
+        }).catch(() => { sessionStorage.removeItem('lastLive'); setRunId(null) })
       }
     })
   }, [runId])
@@ -72,6 +78,7 @@ export default function LiveRun({ runArg, meta }) {
 
   const launch = async () => {
     const r = await api.post('/live/runs', form)
+    sessionStorage.setItem('lastLive', r.run_id)
     window.location.hash = `#/live/${r.run_id}`
     setRunId(r.run_id)
   }

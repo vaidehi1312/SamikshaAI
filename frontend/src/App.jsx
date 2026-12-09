@@ -46,6 +46,46 @@ function useRoute() {
   return { page: parts[0] || 'overview', arg: parts[1] }
 }
 
+/** Suites run on the server, so they keep going when you leave the page. This pill keeps them in view. */
+function SuiteTracker() {
+  const [jobs, setJobs] = useState([])
+  const [seen, setSeen] = useState(() => JSON.parse(sessionStorage.getItem('seenDone') || '[]'))
+  useEffect(() => {
+    let alive = true, t
+    const tick = async () => {
+      try {
+        const js = await api.get('/jobs')
+        if (alive) setJobs(js)
+        t = setTimeout(tick, js.some((j) => j.status === 'running') ? 1500 : 2500)
+      } catch { t = setTimeout(tick, 5000) }
+    }
+    tick()
+    return () => { alive = false; clearTimeout(t) }
+  }, [])
+  const running = jobs.filter((j) => j.status === 'running')
+  const since = Number(sessionStorage.getItem('appStart') || (sessionStorage.setItem('appStart', String(Date.now() / 1000)), Date.now() / 1000))
+  const finished = jobs.filter((j) => j.status === 'done' && (j.finished || 0) > since && !seen.includes(j.id)).slice(0, 1)
+  const dismiss = (id) => { const n = [...seen, id]; setSeen(n); sessionStorage.setItem('seenDone', JSON.stringify(n)) }
+  if (!running.length && !finished.length) return null
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      {running.map((j) => (
+        <a key={j.id} className="suite-pill" onClick={() => go(`board/${j.id}`)}>
+          <div className="row" style={{ gap: 8 }}><span className="pulse" style={{ width: 8, height: 8 }} /><b className="ellipsis" style={{ flex: 1 }}>{j.label}</b><span className="faint">{j.done}/{j.total}</span></div>
+          <div className="progress" style={{ marginTop: 6 }}><div style={{ width: `${j.total ? (100 * j.done) / j.total : 0}%` }} /></div>
+        </a>
+      ))}
+      {finished.map((j) => (
+        <a key={j.id} className="suite-pill done" onClick={() => { dismiss(j.id); go(`compare/${j.id}`) }}>
+          <div className="row" style={{ gap: 8 }}><span className="good-ink">✓</span><b className="ellipsis" style={{ flex: 1 }}>{j.label} finished</b>
+            <span className="faint" title="Dismiss" onClick={(e) => { e.stopPropagation(); dismiss(j.id) }}>✕</span></div>
+          <div className="small accent-ink">See results →</div>
+        </a>
+      ))}
+    </div>
+  )
+}
+
 const PROVIDER = { anthropic: 'Claude', groq: 'Groq', xai: 'xAI Grok', gemini: 'Gemini', openai: 'OpenAI-compatible' }
 
 export default function App() {
@@ -73,6 +113,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
+          <SuiteTracker />
           {meta && (
             <div className="mode" title={meta.has_api_key ? '' : 'Set GEMINI_API_KEY, GROQ_API_KEY, XAI_API_KEY or ANTHROPIC_API_KEY in .env to run real LLM agents.'}>
               {meta.has_api_key

@@ -358,6 +358,12 @@ def compare(job_id: Optional[str] = None):
 
 @app.get("/api/accuracy")
 def accuracy(job_id: Optional[str] = None):
+    # Only mock runs carry planted flaws (ground truth), so default to the latest finished mock suite.
+    if not job_id:
+        js = [j for j in db.get_jobs() if j.get("status") == "done" and not j.get("experiment_of") and j.get("provider") == "mock"]
+        job_id = js[0]["id"] if js else None
+        if not job_id:
+            return {"job_id": None, **metrics.diagnosis_accuracy([])}
     rs, jid = _job_runs(job_id)
     return {"job_id": jid, **metrics.diagnosis_accuracy(rs)}
 
