@@ -2,9 +2,22 @@ const j = async (r) => {
   if (!r.ok) throw new Error((await r.text()) || r.statusText)
   return r.json()
 }
+// Anonymous per-browser workspace: everything this visitor creates is private to them.
+export const WS = (() => {
+  let id = localStorage.getItem('workspace')
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, '')
+    localStorage.setItem('workspace', id)
+  }
+  return id
+})()
 export const api = {
-  get: (p) => fetch(`/api${p}`).then(j),
-  post: (p, body) => fetch(`/api${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(j),
+  get: (p) => fetch(`/api${p}`, { headers: { 'X-Workspace': WS } }).then(j),
+  post: (p, body) => fetch(`/api${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Workspace': WS }, body: JSON.stringify(body || {}) }).then(j),
+}
+export async function resetWorkspace() {
+  await api.post('/workspace/reset')
+  ;['lastLive', 'seenDone'].forEach((k) => sessionStorage.removeItem(k))
 }
 
 export const AGENT_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)']
@@ -26,7 +39,7 @@ export async function waitJob(id, onTick) {
 /** Subscribe to a live SSE log. De-duplicates by seq across EventSource reconnects. */
 export function subscribe(kind, id, onMsg) {
   let last = -1
-  const es = new EventSource(`/api/live/${kind}/${id}/stream`)
+  const es = new EventSource(`/api/live/${kind}/${id}/stream?ws=${WS}`)
   es.onmessage = (m) => {
     const d = JSON.parse(m.data)
     if (d.kind === 'eof' || d.kind === 'missing') { es.close(); onMsg(d); return }

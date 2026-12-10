@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import contextvars
 import threading
 import time
 import traceback
@@ -186,6 +187,11 @@ def score_diagnosis(run: dict) -> dict | None:
 
 
 # ---------------- jobs ----------------
+def _spawn(fn, *args) -> None:
+    """Background thread that keeps the caller's workspace (context variables)."""
+    threading.Thread(target=contextvars.copy_context().run, args=(fn, *args), daemon=True).start()
+
+
 _jobs_lock = threading.Lock()
 
 
@@ -199,7 +205,7 @@ def start_job(agent_ids: list[str], scenario_ids: list[str], trials: int, seed: 
            "created": time.time(), **meta}
     db.put_job(job)
     _active_jobs[job["id"]] = job
-    threading.Thread(target=_run_job, args=(job,), daemon=True).start()
+    _spawn(_run_job, job)
     return job
 
 
@@ -248,7 +254,8 @@ def _run_job(job: dict) -> None:
         with ThreadPoolExecutor(workers) as ex:
             # Interleave agents so every column of the live board fills at once.
             order = sorted(tasks, key=lambda x: (x[2], job["scenario_ids"].index(x[1]["id"]) if x[1]["id"] in job["scenario_ids"] else 0))
-            list(ex.map(one, order))
+            ctx = contextvars.copy_context()   # keep the visitor's workspace in worker threads
+            list(ex.map(lambda task: ctx.copy().run(one, task), order))
         job["status"] = "stopped" if livehub.is_cancelled(job["id"]) else "done"
     except Exception as e:  # noqa: BLE001
         job["status"] = "error"
@@ -380,5 +387,5 @@ def start_live_run(agent_id: str, scenario_id: str, provider: str, pace: str, tr
         except Exception as e:  # noqa: BLE001
             livehub.publish(f"run:{rid}", {"kind": "error", "error": f"{type(e).__name__}: {e}"[:400]})
             livehub.close(f"run:{rid}")
-    threading.Thread(target=go, daemon=True).start()
+    _spawn(go)
     return rid

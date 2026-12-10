@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api, resetWorkspace } from './api'
 import Overview from './pages/Overview.jsx'
 import Lab from './pages/Lab.jsx'
 import RunDetail from './pages/RunDetail.jsx'
@@ -122,6 +122,8 @@ export default function App() {
             </div>
           )}
           <button className="theme-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀ Light theme' : '☾ Dark theme'}</button>
+          <button className="theme-btn" title="Your runs are private to this browser. This deletes them and any agents or scenarios you added."
+            onClick={async () => { if (window.confirm('Delete all your runs, suites, agents and scenarios in this browser?')) { await resetWorkspace(); window.location.hash = '#/overview'; window.location.reload() } }}>↺ Reset my data</button>
         </div>
       </aside>
       <main className="main">

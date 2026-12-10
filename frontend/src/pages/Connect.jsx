@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, pretty } from '../api'
+import { api, pretty, WS } from '../api'
 import { go } from '../App.jsx'
 import { More, PageHeader } from '../components'
 
@@ -87,7 +87,7 @@ X-Samiksha-Agent: billing.worker      # optional: which of YOUR agents is callin
                                             TOOL_MODE=mcp python examples/external_agent/agent_server.py
 
 # register it (or use the Agents page form)
-curl -X POST ${base}/api/agents -H 'content-type: application/json' \\
+curl -X POST '${base}/api/agents?ws=${WS}' -H 'content-type: application/json' \\
   -d '{"id":"shopbot","name":"shopbot","orchestration":"http","endpoint":"http://127.0.0.1:9100/chat"}'`}</Code>
         <p className="small">Then pick <b>shopbot</b> in the Run lab or the Live run page. If your agent runs on another machine, set <span className="mono">SAMIKSHA_PUBLIC_URL</span> (or the agent's "Samiksha URL") to an address it can reach.</p>
       </div>

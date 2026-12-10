@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from typing import Optional
 
@@ -21,6 +22,33 @@ from .scenarios import all_scenarios, get_scenario
 
 app = FastAPI(title="Samiksha AI", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+_WS_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+class WorkspaceMiddleware:
+    """Each browser sends an anonymous id (X-Workspace header, or ?ws= for EventSource and curl).
+    It scopes everything the visitor creates, so people sharing one deployment never see each
+    other's runs. No id = the shared default workspace (local use, CLI, tests)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        ws = dict(scope.get("headers") or []).get(b"x-workspace", b"").decode()
+        if not ws:
+            from urllib.parse import parse_qs
+            ws = (parse_qs(scope.get("query_string", b"").decode()).get("ws") or [""])[0]
+        token = db.WS.set(ws if _WS_RE.match(ws or "") else "")
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            db.WS.reset(token)
+
+
+app.add_middleware(WorkspaceMiddleware)
 
 
 @app.on_event("startup")
@@ -305,6 +333,19 @@ async def live_stream(kind: str, oid: str, cursor: int = 0):
             await asyncio.sleep(0.08)
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/workspace/reset")
+def reset_workspace():
+    """Delete everything this browser created (runs, suites, agents, versions, scenarios)."""
+    ws = db.WS.get()
+    if not ws:
+        raise HTTPException(400, "No private workspace on this request")
+    for j in db.get_jobs():
+        if j.get("status") == "running":
+            runner.stop_job(j["id"])
+    db.reset_workspace(ws)
+    return {"ok": True}
 
 
 @app.get("/api/jobs")
