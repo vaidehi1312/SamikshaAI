@@ -3,7 +3,7 @@ import { AGENT_COLORS, api, pct, pretty, subscribe } from '../api'
 import { PageHeader, Progress, Stats } from '../components'
 import { go } from '../App.jsx'
 
-const STATE_TXT = { thinking: 'thinking', calling_tool: 'calling tool', running: 'starting', waiting_user: 'waiting on customer' }
+const STATE_TXT = { thinking: 'thinking', calling_tool: 'calling tool', running: 'starting', waiting_user: 'waiting on customer', rate_limited: 'rate-limited, retrying' }
 
 function choose(n, k) {
   if (k > n) return 0
@@ -64,7 +64,7 @@ export default function Board({ jobId }) {
         order.current = m.tasks.map((x) => x.key)
         setTiles(t)
       } else if (m.kind === 'progress') {
-        setTiles((prev) => prev[m.key] && !['pass', 'fail', 'error'].includes(prev[m.key].status)
+        setTiles((prev) => prev[m.key] && !['pass', 'fail', 'error', 'stopped'].includes(prev[m.key].status)
           ? { ...prev, [m.key]: { ...prev[m.key], status: 'running', run_id: m.run_id, state: m.status, detail: m.detail } } : prev)
       } else if (m.kind === 'result') {
         setTiles((prev) => {
@@ -79,6 +79,11 @@ export default function Board({ jobId }) {
         setStopping(true)
       } else if (m.kind === 'job_done') {
         setJob(m.job)
+        if (m.job.status === 'stopped') {
+          setStopping(false)
+          setTiles((prev) => Object.fromEntries(Object.entries(prev).map(([k, t]) =>
+            [k, ['queued', 'running'].includes(t.status) ? { ...t, status: 'stopped' } : t])))
+        }
         if (!order.current.length) fallback()
       }
     })

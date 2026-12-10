@@ -8,6 +8,7 @@ const STATE_LABEL = {
   thinking: (s) => `${s.agent} is thinking…`,
   calling_tool: (s) => `${s.agent} is calling ${s.detail}…`,
   waiting: () => 'Waiting for the customer…',
+  rate_limited: (s) => `${s.detail}…`,
 }
 
 export default function LiveRun({ runArg, meta }) {
@@ -101,7 +102,7 @@ export default function LiveRun({ runArg, meta }) {
             <option value="auto">{meta?.has_api_key ? `Live: ${meta.model}` : 'Mock (no key set)'}</option><option value="mock">Mock (simulated)</option></select></label>
           {(form.provider === 'mock' || !meta?.has_api_key) && <label className="field">Speed <select value={form.pace} onChange={(e) => setForm({ ...form, pace: e.target.value })}>{PACES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
           <button className="primary" onClick={launch} disabled={!!runId && !done && !error && !stopped}>▶ Start</button>
-          {runId && !done && !error && !stopped && <button className="danger" onClick={() => api.post(`/live/runs/${runId}/stop`)}>■ Stop</button>}
+          {runId && !done && !error && !stopped && <button className="danger" onClick={() => { setStopped(true); setSt(null); api.post(`/live/runs/${runId}/stop`).catch(() => {}) }}>■ Stop</button>}
         </div>
       </div>
 

@@ -76,6 +76,37 @@ def is_cancelled(*oids: str | None) -> bool:
         return any(o in _cancelled for o in oids if o)
 
 
+_cur = threading.local()
+
+
+def bind(lv: "LiveRun | None") -> None:
+    """Tie the current thread to a run, so deep code (LLM retries) can honour Stop."""
+    _cur.lv = lv
+
+
+def checkpoint() -> None:
+    lv = getattr(_cur, "lv", None)
+    if lv is not None:
+        lv.check()
+
+
+def wait(seconds: float, reason: str = "") -> None:
+    """Sleep that wakes up promptly when the run is stopped, and tells the viewer why it waits."""
+    lv = getattr(_cur, "lv", None)
+    if lv is not None and reason:
+        lv.state(None, "rate_limited", f"{reason}, retrying in {seconds:.0f} s")
+    end = time.time() + seconds
+    while time.time() < end:
+        checkpoint()
+        time.sleep(min(0.25, max(0.0, end - time.time())))
+    checkpoint()
+
+
+def is_closed(key: str) -> bool:
+    with _lock:
+        return key in _closed
+
+
 def exists(key: str) -> bool:
     with _lock:
         return key in _logs

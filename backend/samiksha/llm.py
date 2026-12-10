@@ -256,8 +256,14 @@ class OpenAICompatProvider:
                                                                "parameters": self._schema(t["input_schema"])}} for t in tools]
             body["tool_choice"] = "auto"
         t0 = time.time()
+        from . import live
         for attempt in range(6):
+            live.checkpoint()
             r = self.http.post(f"{self.base_url}/chat/completions", json=body)
+            if r.status_code == 429 and "PerDay" in r.text:
+                # Daily free quota is gone: retrying can't help until it resets.
+                raise RuntimeError(f"{self.name} daily quota exhausted (429 RESOURCE_EXHAUSTED, per-day limit). "
+                                   f"Model {self.model}. {r.text[:200]}")
             if (r.status_code == 429 or r.status_code >= 500) and attempt < 5:   # free tiers rate-limit often
                 try:
                     wait = float(r.headers.get("retry-after") or 0)
@@ -266,7 +272,8 @@ class OpenAICompatProvider:
                 m = re.search(r'retryDelay"?\s*:\s*"?(\d+(?:\.\d+)?)s', r.text)   # Gemini puts it in the body
                 if m:
                     wait = max(wait, float(m.group(1)))
-                time.sleep(min(max(wait, 3 * (attempt + 1)), 60))
+                live.wait(min(max(wait, 3 * (attempt + 1)), 60),
+                          "Rate-limited by the provider" if r.status_code == 429 else f"Provider error {r.status_code}")
                 continue
             break
         if r.status_code >= 400:

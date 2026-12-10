@@ -150,3 +150,47 @@ def test_groq_openai_compatible_path(monkeypatch):
     assert r["passed"], r["diagnosis"]["first_failure"]
     assert seen[0]["messages"][0]["role"] == "system" and seen[0]["tools"][0]["type"] == "function"
     assert 0 < r["metrics"]["cost_usd"] < 0.01
+
+
+def test_stop_interrupts_rate_limit_retries(monkeypatch):
+    """A run stuck in a provider's 429 back-off must stop within a second of Stop."""
+    import threading
+    import time
+    import pytest
+    from samiksha import live
+    clear_env(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+
+    def handler(request):
+        return httpx.Response(429, json={"error": {"details": [{"retryDelay": "45s"}]}})
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    orig = llm.OpenAICompatProvider.__init__
+    monkeypatch.setattr(llm.OpenAICompatProvider, "__init__",
+                        lambda self, base, key, model, name="openai", http=None, effort="medium": orig(self, base, key, model, name, client, effort))
+    threading.Timer(0.8, lambda: runner.stop_run("stuckrun")).start()
+    t0 = time.time()
+    with pytest.raises(live.Cancelled):
+        runner.execute_run(AGENT, get_scenario("refund-damaged"), 0, provider="gemini", run_id="stuckrun")
+    assert time.time() - t0 < 3
+    msgs, closed = live.read("run:stuckrun", 0)
+    assert closed and any(m["kind"] == "state" and m["status"] == "rate_limited" for m in msgs)
+    assert sum(m["kind"] == "stopped" for m in msgs) == 1
+
+
+def test_daily_quota_fails_fast(monkeypatch):
+    import time
+    clear_env(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+         "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "60s"}]}}
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(429, json=body)))
+    orig = llm.OpenAICompatProvider.__init__
+    monkeypatch.setattr(llm.OpenAICompatProvider, "__init__",
+                        lambda self, base, key, model, name="openai", http=None, effort="medium": orig(self, base, key, model, name, client, effort))
+    t0 = time.time()
+    r = runner.execute_run(AGENT, get_scenario("refund-damaged"), 0, provider="gemini")
+    assert time.time() - t0 < 3
+    assert r["diagnosis"]["first_failure"]["type"] == "run_error"
+    assert "daily quota" in json.dumps(r["diagnosis"]).lower()

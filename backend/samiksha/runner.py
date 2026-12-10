@@ -44,6 +44,7 @@ def execute_run(agent: dict, scenario: dict, trial: int = 0, seed: int = 7, prov
     livehub.publish(lv.key, {"kind": "start", "run_id": run_id, "agent_id": agent["id"], "scenario_id": scenario["id"],
                              "scenario_name": scenario["name"], "provider": provider, "initial_state": initial,
                              "target_order": scenario["constraints"]["expected_outcome"].get("order_id")})
+    livehub.bind(lv)
     tracer = Tracer(run_id, listener=lv.event)
     tracer.events[0].attributes.update(agent=agent["id"], scenario=scenario["id"], trial=trial, provider=provider)
     proxy = ToolProxy(env, tracer, scenario.get("faults"), interventions)
@@ -68,10 +69,13 @@ def execute_run(agent: dict, scenario: dict, trial: int = 0, seed: int = 7, prov
     error = None
     try:
         final = ORCHESTRATIONS[agent["orchestration"]](agent).run(ctx)
+        lv.check()
     except livehub.Cancelled:
         lv.stopped = True
-        livehub.publish(lv.key, {"kind": "stopped", "run_id": run_id})
-        livehub.close(lv.key)
+        livehub.bind(None)
+        if not livehub.is_closed(lv.key):
+            livehub.publish(lv.key, {"kind": "stopped", "run_id": run_id})
+            livehub.close(lv.key)
         raise
     except Exception as e:  # noqa: BLE001
         final = ""
@@ -119,12 +123,19 @@ def execute_run(agent: dict, scenario: dict, trial: int = 0, seed: int = 7, prov
         "steps": sum(1 for e in events if e["type"] in ("tool_call", "llm_call", "handoff")),
     }
     run["diagnosis_check"] = score_diagnosis(run)
+    livehub.bind(None)
+    if livehub.is_cancelled(run_id, job_id):   # stopped while the result was being judged
+        raise livehub.Cancelled()
     lv.done(db.summary(run))
     return run
 
 
 def error_hint(error: str) -> str:
     e = error.lower()
+    if "daily quota" in e or "perday" in e:
+        return ("The provider's free daily quota for this model is used up (your key is fine). Gemini's resets at "
+                "midnight Pacific time, which is 1:30 PM in India. Until then, switch SAMIKSHA_MODEL to another model "
+                "(each has its own quota) or run in Mock mode.")
     if "429" in e or "resource_exhausted" in e or "rate limit" in e or "rate_limit" in e:
         return ("The provider rate-limited the run (free tiers allow only a few requests per minute). "
                 "Wait a minute, then run fewer scenarios or trials at once.")
@@ -187,6 +198,7 @@ def start_job(agent_ids: list[str], scenario_ids: list[str], trials: int, seed: 
            "status": "running", "total": len(agent_ids) * len(scenario_ids) * trials, "done": 0,
            "created": time.time(), **meta}
     db.put_job(job)
+    _active_jobs[job["id"]] = job
     threading.Thread(target=_run_job, args=(job,), daemon=True).start()
     return job
 
@@ -241,24 +253,38 @@ def _run_job(job: dict) -> None:
     except Exception as e:  # noqa: BLE001
         job["status"] = "error"
         job["error"] = str(e)
-    job["finished"] = time.time()
+    job["finished"] = job.get("finished") if job["status"] == "stopped" and job.get("finished") else time.time()
     db.put_job(job)
+    _active_jobs.pop(job["id"], None)
     livehub.publish(jkey, {"kind": "job_done", "job": job})
     livehub.close(jkey)
 
 
+_active_jobs: dict[str, dict] = {}
+
+
 def stop_job(jid: str) -> dict | None:
-    job = db.get_job(jid)
+    """Stop at once: the suite is marked stopped now; runs still waiting on a model call
+    finish in the background and are thrown away."""
+    job = _active_jobs.get(jid) or db.get_job(jid)
     if not job:
         return None
     if job.get("status") == "running":
         livehub.cancel(jid)
-        livehub.publish(f"job:{jid}", {"kind": "stopping"})
+        with _jobs_lock:
+            job["status"] = "stopped"
+            job["finished"] = time.time()
+            db.put_job(job)
+        livehub.publish(f"job:{jid}", {"kind": "job_done", "job": job})
     return job
 
 
 def stop_run(rid: str) -> None:
     livehub.cancel(rid)
+    key = f"run:{rid}"
+    if not livehub.is_closed(key):
+        livehub.publish(key, {"kind": "stopped", "run_id": rid})
+        livehub.close(key)
 
 
 # ---------------- counterfactual replay ----------------

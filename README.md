@@ -146,3 +146,12 @@ examples/external_agent/  runnable example of an agent in its own service
 
 ## Deferred (next steps)
 Framework-specific callback packages (LangGraph / CrewAI), CI integration, automatic test generation from observed failures, and an LLM-driven adversarial customer generator.
+
+## Deploy (free, on Render)
+
+1. Push this repo to GitHub.
+2. On [render.com](https://render.com): **New > Blueprint**, pick the repo. Render reads `render.yaml`.
+3. Leave the API key fields empty to run in Mock mode, or fill one (e.g. `GEMINI_API_KEY`) for live runs. Anyone with the URL can then spend that key's quota.
+4. Click **Apply**. The app is served at `https://samiksha-ai-xxxx.onrender.com`.
+
+Notes: the free instance sleeps after 15 minutes idle (the first visit then takes about a minute), and its SQLite file is reset on every redeploy or restart. Keep one process: live streaming state lives in memory. A `Dockerfile` is included for Docker hosts such as Railway or Fly.io.
