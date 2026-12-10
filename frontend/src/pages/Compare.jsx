@@ -13,7 +13,7 @@ export default function Compare({ jobArg }) {
   const [data, setData] = useState(null)
   const [only, setOnly] = useState('fail')
   const [all, setAll] = useState(false)
-  useEffect(() => { api.get('/jobs').then((js) => setJobs(js.filter((j) => j.status === 'done'))) }, [])
+  useEffect(() => { api.get('/jobs').then((js) => setJobs(js.filter((j) => ['done', 'stopped'].includes(j.status)))) }, [])
   useEffect(() => { api.get(`/compare${jobId ? `?job_id=${jobId}` : ''}`).then((d) => { setData(d); if (!jobId && d.job_id) setJobId(d.job_id) }) }, [jobId])
   if (!data) return <div className="muted">Loading…</div>
   const agents = Object.entries(data.agents)

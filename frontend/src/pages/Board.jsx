@@ -30,6 +30,7 @@ function fromRun(r) {
 }
 
 export default function Board({ jobId }) {
+  const [stopping, setStopping] = useState(false)
   const [job, setJob] = useState(null)
   const [tiles, setTiles] = useState({}) // key -> tile
   const [feed, setFeed] = useState([])
@@ -69,11 +70,13 @@ export default function Board({ jobId }) {
         setTiles((prev) => {
           const cur = prev[m.key]
           if (!cur) return prev
-          const next = m.run ? { ...cur, ...fromRun(m.run) } : { ...cur, status: 'error', error: m.error }
+          const next = m.run ? { ...cur, ...fromRun(m.run) } : m.stopped ? { ...cur, status: 'stopped' } : { ...cur, status: 'error', error: m.error }
           return { ...prev, [m.key]: next }
         })
         if (m.run && !m.run.passed) setFeed((f) => [{ key: m.key, run: m.run }, ...f].slice(0, 40))
-        setJob((j) => j && { ...j, done: (j.done || 0) + 1 })
+        if (!m.stopped) setJob((j) => j && { ...j, done: (j.done || 0) + 1 })
+      } else if (m.kind === 'stopping') {
+        setStopping(true)
       } else if (m.kind === 'job_done') {
         setJob(m.job)
         if (!order.current.length) fallback()
@@ -83,6 +86,11 @@ export default function Board({ jobId }) {
   }, [jobId])
 
   const running = job?.status === 'running'
+  const stopJob = async () => {
+    if (!window.confirm('Stop this suite? Runs already finished are kept; the rest are skipped.')) return
+    setStopping(true)
+    try { await api.post(`/jobs/${jobId}/stop`) } catch { setStopping(false) }
+  }
   useEffect(() => {
     if (!running) return
     const t = setInterval(() => setNow(Date.now()), 250)
@@ -102,10 +110,11 @@ export default function Board({ jobId }) {
 
   return (
     <div>
-      <PageHeader title={job?.label || 'Suite'} badge={running ? <span className="badge proven"><span className="pulse" style={{ width: 7, height: 7 }} /> running</span> : job?.status === 'done' ? <span className="badge pass">Done</span> : null}
+      <PageHeader title={job?.label || 'Suite'} badge={running ? <span className="badge proven"><span className="pulse" style={{ width: 7, height: 7 }} /> {stopping ? 'stopping…' : 'running'}</span> : job?.status === 'done' ? <span className="badge pass">Done</span> : job?.status === 'stopped' ? <span className="badge">Stopped</span> : null}
         back={['Run tests', () => go('lab')]}
         subtitle={job ? `${job.provider === 'mock' ? 'Simulated' : `Live ${job.provider}`} · ${trials} trial${trials > 1 ? 's' : ''} per scenario · ${elapsed.toFixed(0)} s` : 'Connecting…'}
-        actions={job?.status === 'done' && <button className="primary" onClick={() => go(`compare/${jobId}`)}>See results →</button>} />
+        actions={running ? <button className="danger" onClick={stopJob} disabled={stopping}>{stopping ? 'Stopping…' : '■ Stop suite'}</button>
+          : ['done', 'stopped'].includes(job?.status) && totals.done > 0 && <button className="primary" onClick={() => go(`compare/${jobId}`)}>See results →</button>} />
 
       <Stats items={[
         { label: 'Completed', value: totals.done, small: `/ ${list.length}` },
@@ -138,7 +147,7 @@ export default function Board({ jobId }) {
                           <div key={t.key} className={`btile ${t.status}`}
                             title={`${t.scenario_name} · trial ${t.trial + 1}\n${t.status === 'running' ? (STATE_TXT[t.state] || t.state || 'running') + (t.detail ? `: ${t.detail}` : '') : t.status}${t.ff ? `\nFirst failure: ${t.ff.title}` : ''}${t.error ? `\n${t.error}` : ''}`}
                             onClick={() => t.run_id && go(t.status === 'running' ? `live/${t.run_id}` : `run/${t.run_id}`)}>
-                            {t.status === 'pass' ? '✓' : t.status === 'fail' ? '✕' : t.status === 'error' ? '!' : ''}
+                            {t.status === 'pass' ? '✓' : t.status === 'fail' ? '✕' : t.status === 'error' ? '!' : t.status === 'stopped' ? '–' : ''}
                           </div>
                         ))}
                       </div>

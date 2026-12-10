@@ -49,7 +49,7 @@ export default function Overview() {
             <table>
               <tbody>
                 {o.jobs.slice(0, 6).map((j) => (
-                  <tr key={j.id} className="click" onClick={() => go(j.status === 'done' ? `compare/${j.id}` : `board/${j.id}`)}>
+                  <tr key={j.id} className="click" onClick={() => go(j.status !== 'running' ? `compare/${j.id}` : `board/${j.id}`)}>
                     <td><div style={{ fontWeight: 500 }}>{j.label}</div><div className="cell-sub">{j.provider === 'mock' ? 'Simulated' : `Live · ${j.provider}`} · {j.total} runs</div></td>
                     <td className="num" style={{ width: 120 }}>
                       {j.status === 'done' ? <span className="badge pass">Done</span> : j.status === 'running' ? <span className="badge proven">{j.done}/{j.total}</span> : <span className="badge">{j.status}</span>}

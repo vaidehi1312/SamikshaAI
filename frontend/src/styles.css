@@ -164,6 +164,8 @@ button { background: var(--surface-2); color: var(--text-primary); border: 1px s
 button:hover { background: var(--surface-3); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button.primary:hover { filter: brightness(1.08); }
+button.danger { background: color-mix(in srgb, var(--critical) 14%, transparent); border-color: color-mix(in srgb, var(--critical) 45%, transparent); color: var(--bad-ink); font-weight: 600; }
+button.danger:hover { background: color-mix(in srgb, var(--critical) 22%, transparent); }
 button.ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
 button.ghost:hover { background: var(--surface-2); color: var(--text-primary); }
 button.sm { padding: 4px 10px; font-size: 12.5px; }
@@ -331,6 +333,7 @@ tr.flash td { animation: rowflash 1.8s ease-out; }
 .tile-name { flex: 1; min-width: 0; font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btile { width: 18px; height: 18px; border-radius: 5px; flex: none; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: #fff; cursor: default; transition: background .25s; }
 .btile.queued { background: var(--surface-3); }
+.btile.stopped { background: var(--surface-3); opacity: .45; color: var(--text-3, inherit); }
 .btile.running { background: var(--series-1); animation: pulse 1.4s infinite; cursor: pointer; }
 .btile.pass { background: var(--good); cursor: pointer; }
 .btile.fail { background: var(--critical); cursor: pointer; }

@@ -68,6 +68,11 @@ def execute_run(agent: dict, scenario: dict, trial: int = 0, seed: int = 7, prov
     error = None
     try:
         final = ORCHESTRATIONS[agent["orchestration"]](agent).run(ctx)
+    except livehub.Cancelled:
+        lv.stopped = True
+        livehub.publish(lv.key, {"kind": "stopped", "run_id": run_id})
+        livehub.close(lv.key)
+        raise
     except Exception as e:  # noqa: BLE001
         final = ""
         error = f"{type(e).__name__}: {e}"
@@ -198,21 +203,31 @@ def _run_job(job: dict) -> None:
     def one(task):
         a, s, t = task
         key = f"{a['id']}|{s['id']}|{t}"
+        if livehub.is_cancelled(job["id"]):
+            livehub.publish(jkey, {"kind": "result", "key": key, "run": None, "stopped": True})
+            return
         rid = uuid.uuid4().hex[:10]
         livehub.publish(jkey, {"kind": "progress", "key": key, "run_id": rid, "status": "running", "detail": "starting"})
         try:
             r = execute_run(a, s, t, job["seed"], job["provider"], job["id"], run_id=rid,
                             pace=job.get("pace", "instant"), board_key=key)
-            db.put_run(r)
-            livehub.publish(jkey, {"kind": "result", "key": key, "run": db.summary(r)})
+        except livehub.Cancelled:   # stopped mid-run: not saved or counted, so it can't skew pass rates
+            livehub.publish(jkey, {"kind": "result", "key": key, "run": None, "stopped": True})
+            return
         except Exception as e:  # noqa: BLE001
             livehub.publish(jkey, {"kind": "result", "key": key, "run": None, "error": str(e)[:300]})
+            _count()
             raise
-        finally:
-            with _jobs_lock:
-                job["done"] += 1
-                if job["done"] % 5 == 0 or job["done"] == job["total"]:
-                    db.put_job(job)
+        db.put_run(r)
+        livehub.publish(jkey, {"kind": "result", "key": key, "run": db.summary(r)})
+        _count()
+
+    def _count():
+        with _jobs_lock:
+            job["done"] += 1
+            if job["done"] % 5 == 0 or job["done"] == job["total"]:
+                db.put_job(job)
+
     try:
         if job["provider"] == "mock":
             workers = 1 if job.get("pace", "instant") == "instant" else 8
@@ -222,7 +237,7 @@ def _run_job(job: dict) -> None:
             # Interleave agents so every column of the live board fills at once.
             order = sorted(tasks, key=lambda x: (x[2], job["scenario_ids"].index(x[1]["id"]) if x[1]["id"] in job["scenario_ids"] else 0))
             list(ex.map(one, order))
-        job["status"] = "done"
+        job["status"] = "stopped" if livehub.is_cancelled(job["id"]) else "done"
     except Exception as e:  # noqa: BLE001
         job["status"] = "error"
         job["error"] = str(e)
@@ -230,6 +245,20 @@ def _run_job(job: dict) -> None:
     db.put_job(job)
     livehub.publish(jkey, {"kind": "job_done", "job": job})
     livehub.close(jkey)
+
+
+def stop_job(jid: str) -> dict | None:
+    job = db.get_job(jid)
+    if not job:
+        return None
+    if job.get("status") == "running":
+        livehub.cancel(jid)
+        livehub.publish(f"job:{jid}", {"kind": "stopping"})
+    return job
+
+
+def stop_run(rid: str) -> None:
+    livehub.cancel(rid)
 
 
 # ---------------- counterfactual replay ----------------
@@ -320,6 +349,8 @@ def start_live_run(agent_id: str, scenario_id: str, provider: str, pace: str, tr
     def go():
         try:
             db.put_run(execute_run(agent, scen, trial, seed, provider, None, run_id=rid, pace=pace))
+        except livehub.Cancelled:
+            pass   # execute_run already told the stream it stopped
         except Exception as e:  # noqa: BLE001
             livehub.publish(f"run:{rid}", {"kind": "error", "error": f"{type(e).__name__}: {e}"[:400]})
             livehub.close(f"run:{rid}")

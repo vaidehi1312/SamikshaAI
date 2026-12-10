@@ -57,6 +57,13 @@ def get_job(jid: str) -> dict | None:
         return json.loads(r["data"]) if r else None
 
 
+def mark_interrupted_jobs() -> None:
+    """Suites still 'running' when the server starts were cut off by a restart."""
+    for j in get_jobs():
+        if j.get("status") == "running":
+            put_job({**j, "status": "stopped", "error": "Interrupted: the server restarted while this suite ran."})
+
+
 def get_jobs() -> list[dict]:
     with conn() as c:
         return [json.loads(r["data"]) for r in c.execute("SELECT data FROM jobs ORDER BY created DESC")]

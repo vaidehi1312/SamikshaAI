@@ -26,6 +26,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.on_event("startup")
 def _startup() -> None:
     db.init()
+    db.mark_interrupted_jobs()
     for a in BUILTIN_AGENTS:
         if not db.get_agent(a["id"]):
             db.put_agent({**a, "builtin": True, "lineage": a["id"]})
@@ -309,6 +310,20 @@ async def live_stream(kind: str, oid: str, cursor: int = 0):
 @app.get("/api/jobs")
 def jobs():
     return db.get_jobs()
+
+
+@app.post("/api/jobs/{jid}/stop")
+def stop_job(jid: str):
+    j = runner.stop_job(jid)
+    if not j:
+        raise HTTPException(404)
+    return {"ok": True, "status": j.get("status")}
+
+
+@app.post("/api/live/runs/{rid}/stop")
+def stop_live_run(rid: str):
+    runner.stop_run(rid)
+    return {"ok": True}
 
 
 @app.get("/api/jobs/{jid}")

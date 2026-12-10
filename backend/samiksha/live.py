@@ -57,6 +57,25 @@ def read(key: str, cursor: int) -> tuple[list[dict], bool]:
         return log[cursor:], key in _closed
 
 
+# ---- stopping runs and suites ----
+_cancelled: set[str] = set()
+
+
+class Cancelled(BaseException):
+    """Raised inside a run when the user stops it. A BaseException so agent code's
+    `except Exception` handlers can't swallow it."""
+
+
+def cancel(oid: str) -> None:
+    with _lock:
+        _cancelled.add(oid)
+
+
+def is_cancelled(*oids: str | None) -> bool:
+    with _lock:
+        return any(o in _cancelled for o in oids if o)
+
+
 def exists(key: str) -> bool:
     with _lock:
         return key in _logs
@@ -71,14 +90,24 @@ class LiveRun:
         self.key = f"run:{run_id}"
         self.job_key = f"job:{job_id}" if job_id else None
         self.board_key = board_key
+        self.job_id = job_id
+        self.stopped = False
         self.simulated = simulated
         self.llm_ms, self.tool_ms = PACES.get(pace, PACES["instant"]) if simulated else (0, 0)
         self._last_state = 0.0
 
+    def check(self) -> None:
+        """Stop point: raise once if the user stopped this run or its suite."""
+        if not self.stopped and is_cancelled(self.run_id, self.job_id):
+            self.stopped = True
+            raise Cancelled()
+
     def event(self, ev: dict) -> None:
         publish(self.key, {"kind": "event", "event": ev})
+        self.check()
 
     def state(self, agent: str | None, status: str, detail: str = "") -> None:
+        self.check()
         publish(self.key, {"kind": "state", "agent": agent, "status": status, "detail": detail})
         if self.job_key and self.board_key:
             now = time.time()
@@ -100,10 +129,12 @@ class LiveRun:
             return
         per = self.llm_ms / 1000 / max(len(words), 1)
         for w in words:
+            self.check()
             self.delta(agent, "reasoning", w + " ")
             time.sleep(per)
 
     def pace_tool(self, slow: bool = False) -> None:
+        self.check()
         if self.tool_ms:
             time.sleep(self.tool_ms * (3 if slow else 1) / 1000)
 
@@ -113,6 +144,8 @@ class LiveRun:
 
 
 class NullLive(LiveRun):
+    def check(self): pass
+
     def __init__(self):
         super().__init__("none")
 

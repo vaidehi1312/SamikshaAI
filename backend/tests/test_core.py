@@ -89,3 +89,28 @@ def test_custom_scenario_builder():
                            "opening": "Refund order 1061"})
     r = runner.execute_run(perfect(AG["improved-react"]), refuse, 0)
     assert r["passed"] and r["final_state"] == r["initial_state"]
+
+
+def test_stop_suite_and_live_run():
+    import time
+    from samiksha import live
+    db.init()
+    job = runner.start_job(["baseline-react", "improved-react"], ["refund-damaged"], 10, 7, "mock", pace="fast")
+    time.sleep(1.5)
+    runner.stop_job(job["id"])
+    for _ in range(100):
+        j = db.get_job(job["id"])
+        if j["status"] != "running":
+            break
+        time.sleep(0.1)
+    assert j["status"] == "stopped"
+    assert j["done"] < j["total"]
+    assert len(db.get_runs(job["id"])) == j["done"]   # stopped runs are neither saved nor counted
+
+    rid = runner.start_live_run("baseline-react", "refund-damaged", "mock", "slow")
+    time.sleep(0.5)
+    runner.stop_run(rid)
+    time.sleep(2.5)
+    msgs, closed = live.read(f"run:{rid}", 0)
+    assert closed and any(m["kind"] == "stopped" for m in msgs)
+    assert db.get_run(rid) is None

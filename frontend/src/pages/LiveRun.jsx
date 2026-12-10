@@ -25,6 +25,7 @@ export default function LiveRun({ runArg, meta }) {
   const [flash, setFlash] = useState({})
   const [done, setDone] = useState(null)
   const [error, setError] = useState(null)
+  const [stopped, setStopped] = useState(false)
   const endRef = useRef(null)
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function LiveRun({ runArg, meta }) {
 
   useEffect(() => {
     if (!runId) return
-    setStart(null); setEvents([]); setSt(null); setReasoning(''); setDone(null); setError(null); setFlash({}); setOthers([])
+    setStart(null); setEvents([]); setSt(null); setReasoning(''); setDone(null); setError(null); setStopped(false); setFlash({}); setOthers([])
     return subscribe('run', runId, (m) => {
       if (m.kind === 'start') {
         setStart(m)
@@ -61,6 +62,8 @@ export default function LiveRun({ runArg, meta }) {
         if (m.channel === 'reasoning') setReasoning((r) => r + m.text)
       } else if (m.kind === 'done') {
         setDone(m.run); setSt(null)
+      } else if (m.kind === 'stopped') {
+        setStopped(true); setSt(null); setReasoning('')
       } else if (m.kind === 'error') {
         setError(m.error); setSt(null)
       } else if (m.kind === 'missing') {
@@ -97,14 +100,15 @@ export default function LiveRun({ runArg, meta }) {
           <label className="field">Model <select value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
             <option value="auto">{meta?.has_api_key ? `Live: ${meta.model}` : 'Mock (no key set)'}</option><option value="mock">Mock (simulated)</option></select></label>
           {(form.provider === 'mock' || !meta?.has_api_key) && <label className="field">Speed <select value={form.pace} onChange={(e) => setForm({ ...form, pace: e.target.value })}>{PACES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
-          <button className="primary" onClick={launch} disabled={!!runId && !done && !error}>▶ Start</button>
+          <button className="primary" onClick={launch} disabled={!!runId && !done && !error && !stopped}>▶ Start</button>
+          {runId && !done && !error && !stopped && <button className="danger" onClick={() => api.post(`/live/runs/${runId}/stop`)}>■ Stop</button>}
         </div>
       </div>
 
       {runId && (
         <div className={`verdict ${done ? (done.passed ? 'good' : 'bad') : error ? 'infra' : ''}`} style={{ padding: '16px 20px' }}>
           <div className="statusbar">
-            {!done && !error && <span className="pulse" />}
+            {!done && !error && !stopped && <span className="pulse" />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="row" style={{ gap: 10 }}>
                 <b>{start ? start.scenario_name : 'Starting…'}</b>
@@ -113,11 +117,11 @@ export default function LiveRun({ runArg, meta }) {
                 {done && <><PassBadge passed={done.passed} /><button className="sm" onClick={() => go(`run/${done.id}`)}>Open diagnosis →</button></>}
               </div>
               <div className="state-line">
-                {error ? <span className="fail-text">{error}</span>
+                {stopped ? 'Stopped. This run was not saved.' : error ? <span className="fail-text">{error}</span>
                   : done ? (done.passed ? 'All checks passed.' : <>First failure: <b className="bad-ink">{done.first_failure?.title}</b> at step {done.first_failure?.step}</>)
                   : st ? (STATE_LABEL[st.status] || ((s) => `${s.agent}: ${pretty(s.status)}`))(st) : 'Waiting for the agent…'}
               </div>
-              {reasoning && !done && <div className="thought live">{reasoning}<span className="caret">▌</span></div>}
+              {reasoning && !done && !stopped && <div className="thought live">{reasoning}<span className="caret">▌</span></div>}
             </div>
           </div>
         </div>
@@ -129,12 +133,12 @@ export default function LiveRun({ runArg, meta }) {
             <div className="card-head"><h2>Timeline</h2></div>
             <div className="tl">
               {events.map((e, i) => <EventRow key={e.event_id} e={e} step={e.type === 'llm_call' ? '' : events.slice(0, i + 1).filter((x) => x.type !== 'llm_call').length} fresh={i === events.length - 1 && !done} />)}
-              {!done && !error && <div className="muted small" style={{ paddingLeft: 46 }}><span className="dots">Working</span></div>}
+              {!done && !error && !stopped && <div className="muted small" style={{ paddingLeft: 46 }}><span className="dots">Working</span></div>}
               <div ref={endRef} />
             </div>
           </div>
           <div className="card flush" style={{ position: 'sticky', top: 20 }}>
-            <div className="card-head" style={{ padding: '20px 20px 0' }}><h2>Database</h2>{!done && !error && <span className="badge proven">live</span>}</div>
+            <div className="card-head" style={{ padding: '20px 20px 0' }}><h2>Database</h2>{!done && !error && !stopped && <span className="badge proven">live</span>}</div>
             <table>
               <thead><tr><th>Order</th><th>Status</th><th className="num">Refunded</th></tr></thead>
               <tbody>

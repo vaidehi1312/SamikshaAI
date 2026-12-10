@@ -27,7 +27,6 @@ from fastapi import FastAPI
 
 app = FastAPI(title="ShopBot (example external agent)")
 TOOL_MODE = os.environ.get("TOOL_MODE", "http")  # http | mcp
-#TOOL_MODE=mcp python examples/external_agent/agent_server.py
 ORDER_RE = re.compile(r"order\s*#?\s*(1\d{3})", re.I)
 INTENTS = [("track", r"where is|track|when will"), ("invoice", r"invoice"), ("return", r"\breturn\b"),
            ("refund", r"refund|money back"), ("cancel", r"cancel"), ("human", r"human|real person|manager")]
