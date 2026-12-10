@@ -157,3 +157,5 @@ Framework-specific callback packages (LangGraph / CrewAI), CI integration, autom
 Notes: the free instance sleeps after 15 minutes idle (the first visit then takes about a minute), and its SQLite file is reset on every redeploy or restart. Keep one process: live streaming state lives in memory. A `Dockerfile` is included for Docker hosts such as Railway or Fly.io.
 
 **Private workspaces:** on a shared deployment each browser gets an anonymous workspace id (stored in localStorage, sent as `X-Workspace`). Runs, suites, agent versions and custom scenarios are visible only in the browser that made them, so evaluators start clean. Built-in agents and scenarios are shared. **Reset my data** in the sidebar deletes the current browser's data. API calls without an id (CLI, curl) use the shared default workspace; add `?ws=<id>` to target one.
+
+**Example agent on the hosted demo:** `start.sh` (used by `render.yaml` and the `Dockerfile`) also starts `examples/external_agent/agent_server.py` on port 9100 inside the same service, and Samiksha lists it as the shared agent **shopbot**. Set `SAMIKSHA_EXAMPLE_AGENT=0` to turn that off.

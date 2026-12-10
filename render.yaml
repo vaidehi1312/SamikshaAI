@@ -6,8 +6,9 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt
-    # One process only: live streaming state is kept in memory.
-    startCommand: cd backend && uvicorn samiksha.main:app --host 0.0.0.0 --port $PORT
+    # One Samiksha process only (live streaming state is kept in memory). start.sh also runs the
+    # example external agent "shopbot" on :9100 inside this same service.
+    startCommand: sh start.sh
     healthCheckPath: /api/meta
     envVars:
       - key: PYTHON_VERSION

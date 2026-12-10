@@ -58,6 +58,13 @@ def _startup() -> None:
     for a in BUILTIN_AGENTS:
         if not db.get_agent(a["id"]):
             db.put_agent({**a, "builtin": True, "lineage": a["id"]})
+    # Hosted demo: start.sh runs the example external agent next to Samiksha; offer it to every visitor.
+    if os.environ.get("SAMIKSHA_EXAMPLE_AGENT") and not db.get_agent("shopbot"):
+        db.put_agent(AgentIn(id="shopbot", name="shopbot", orchestration="http",
+                             endpoint=os.environ.get("SAMIKSHA_EXAMPLE_AGENT_URL", "http://127.0.0.1:9100/chat"),
+                             description="Example external agent (router -> worker) running beside Samiksha. "
+                                         "It has two hidden bugs for Samiksha to find.").model_dump()
+                     | {"version": 1, "lineage": "shopbot", "builtin": True, "ws": ""})
 
 
 # ---------- meta ----------

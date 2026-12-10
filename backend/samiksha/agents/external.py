@@ -29,7 +29,7 @@ from .base import AgentAdapter, RunContext
 
 
 def public_base() -> str:
-    return (os.environ.get("SAMIKSHA_PUBLIC_URL") or "http://127.0.0.1:8000").rstrip("/")
+    return (os.environ.get("SAMIKSHA_PUBLIC_URL") or f"http://127.0.0.1:{os.environ.get('PORT', '8000')}").rstrip("/")
 
 
 class ExternalHTTPAgent(AgentAdapter):
